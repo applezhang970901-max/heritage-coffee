@@ -4,6 +4,13 @@
  */
 
 document.addEventListener("DOMContentLoaded", () => {
+  // 初始化語系系統
+  if (typeof I18nManager !== "undefined") {
+    I18nManager.init();
+    I18nManager.applyStaticTranslations();
+  }
+  initLanguageSwitcher();
+
   // 載入資料
   let siteData = StorageManager.loadData();
   let currentCategory = "all";
@@ -22,14 +29,38 @@ document.addEventListener("DOMContentLoaded", () => {
   setupCartDrawerEvents();
   setupCheckoutEvents();
 
+  // 初始化可視化日曆與一鍵回頂部按鈕
+  initReservationCalendar();
+  initBackToTopBtn();
+
   // 監聽資料變更（當後台 CRUD 修改時即時刷新前台）
   window.addEventListener("lheritage_data_updated", (e) => {
     siteData = e.detail;
     renderMenuList();
     initSeasonalSpecials(siteData);
     initTeaProducts(siteData);
+    initInteriorSpaces(siteData);
     if (typeof refreshAdminTables === "function") {
       refreshAdminTables();
+    }
+  });
+
+  // 監聽語言切換事件，即時重新渲染全站動態內容
+  window.addEventListener("lheritage_lang_changed", () => {
+    initHeroAndPhilosophy(siteData);
+    initBrewingMethods(siteData);
+    initSeasonalSpecials(siteData);
+    initInteriorSpaces(siteData);
+    renderMenuList();
+    initTeaProducts(siteData);
+    renderReservationCalendar();
+    renderCartDrawer();
+    const soundBtn = document.getElementById("ambientSoundBtn");
+    if (soundBtn && typeof I18nManager !== "undefined") {
+      const textEl = soundBtn.querySelector(".sound-text");
+      if (textEl) {
+        textEl.textContent = isPlayingAmbient ? I18nManager.t("soundBtnPlaying") : I18nManager.t("soundBtnIdle");
+      }
     }
   });
 
@@ -63,7 +94,15 @@ document.addEventListener("DOMContentLoaded", () => {
     const grid = document.getElementById("menuGrid");
     if (!grid) return;
 
-    let items = siteData.menuItems || [];
+    const rawItems = siteData.menuItems || [];
+    const defaultMenuMap = {};
+    (DEFAULT_COFFEE_DATA.menuItems || []).forEach(d => { defaultMenuMap[d.id] = d; });
+
+    let items = rawItems.map(item =>
+      typeof I18nManager !== "undefined"
+        ? I18nManager.translateItem("menuItems", item, defaultMenuMap[item.id])
+        : item
+    );
 
     // 依類別篩選
     if (currentCategory !== "all") {
@@ -83,15 +122,21 @@ document.addEventListener("DOMContentLoaded", () => {
     }
 
     if (items.length === 0) {
+      const emptyTitle = typeof I18nManager !== "undefined" ? I18nManager.t("menuEmptyTitle") : "未尋得符合條件的私人典藏品項";
+      const emptyDesc = typeof I18nManager !== "undefined" ? I18nManager.t("menuEmptyDesc") : "請嘗試不同關鍵字，或洽詢私人侍豆師客製推薦。";
       grid.innerHTML = `
         <div style="grid-column: 1 / -1; text-align: center; padding: 60px 20px; color: var(--text-secondary);">
           <div style="font-size: 2rem; margin-bottom: 12px; color: var(--gold-primary);">❖</div>
-          <p style="font-size: 1.1rem; margin-bottom: 8px;">未尋得符合條件的私人典藏品項</p>
-          <p style="font-size: 0.85rem; color: var(--text-muted);">請嘗試不同關鍵字，或洽詢私人侍豆師客製推薦。</p>
+          <p style="font-size: 1.1rem; margin-bottom: 8px;">${emptyTitle}</p>
+          <p style="font-size: 0.85rem; color: var(--text-muted);">${emptyDesc}</p>
         </div>
       `;
       return;
     }
+
+    const originPrefix = typeof I18nManager !== "undefined" ? I18nManager.t("menuOriginPrefix") : "產地：";
+    const originDefault = typeof I18nManager !== "undefined" ? I18nManager.t("menuOriginDefault") : "嚴選私家特調";
+    const detailBtnText = typeof I18nManager !== "undefined" ? I18nManager.t("menuDetailBtn") : "品鑑詳情";
 
     grid.innerHTML = items.map(item => {
       const notesHtml = (item.notes || []).map(note => `<span class="menu-card-tag">${note}</span>`).join("");
@@ -113,9 +158,9 @@ document.addEventListener("DOMContentLoaded", () => {
             <p class="menu-card-desc">${item.desc || ''}</p>
             <div class="menu-card-tags">${notesHtml}</div>
             <div class="menu-card-footer">
-              <span style="font-size: 0.76rem; color: var(--text-muted);">${item.origin ? '產地：' + item.origin.split(' ')[0] : '嚴選私家特調'}</span>
+              <span style="font-size: 0.76rem; color: var(--text-muted);">${item.origin ? originPrefix + item.origin.split(' ')[0] : originDefault}</span>
               <button class="btn-view-details" onclick="openProductModal('${item.id}')">
-                品鑑詳情 <span>→</span>
+                ${detailBtnText} <span>→</span>
               </button>
             </div>
           </div>
@@ -128,7 +173,10 @@ document.addEventListener("DOMContentLoaded", () => {
   function initHeroAndPhilosophy(data) {
     const valuesContainer = document.getElementById("philosophyValues");
     if (valuesContainer && data.philosophy && data.philosophy.values) {
-      valuesContainer.innerHTML = data.philosophy.values.map(v => `
+      const values = typeof I18nManager !== "undefined"
+        ? I18nManager.translatePhilosophyValues(data.philosophy.values)
+        : data.philosophy.values;
+      valuesContainer.innerHTML = values.map(v => `
         <div class="value-card">
           <div class="value-icon">❖</div>
           <div class="value-info">
@@ -145,20 +193,27 @@ document.addEventListener("DOMContentLoaded", () => {
     const container = document.getElementById("craftMethodsGrid");
     if (!container || !data.brewingMethods) return;
 
-    container.innerHTML = data.brewingMethods.map(m => `
-      <div class="craft-card">
-        <div class="craft-img-wrap">
-          <img src="${m.image}" alt="${m.name}" loading="lazy">
-          <div class="craft-tag-badge">${m.tag}</div>
+    const paramPrefix = typeof I18nManager !== "undefined" ? I18nManager.t("craftParamPrefix") : "❖ 萃取工藝規範：";
+
+    container.innerHTML = data.brewingMethods.map(rawM => {
+      const m = typeof I18nManager !== "undefined"
+        ? I18nManager.translateItem("brewingMethods", rawM)
+        : rawM;
+      return `
+        <div class="craft-card">
+          <div class="craft-img-wrap">
+            <img src="${m.image}" alt="${m.name}" loading="lazy">
+            <div class="craft-tag-badge">${m.tag}</div>
+          </div>
+          <div class="craft-body">
+            <div class="craft-en-name">${m.enName}</div>
+            <h3 class="craft-name">${m.name}</h3>
+            <p class="craft-desc">${m.desc}</p>
+            <div class="craft-parameters">${paramPrefix}${m.parameters}</div>
+          </div>
         </div>
-        <div class="craft-body">
-          <div class="craft-en-name">${m.enName}</div>
-          <h3 class="craft-name">${m.name}</h3>
-          <p class="craft-desc">${m.desc}</p>
-          <div class="craft-parameters">❖ 萃取工藝規範：${m.parameters}</div>
-        </div>
-      </div>
-    `).join("");
+      `;
+    }).join("");
   }
 
   // 6. 特別季節限定商品 (Seasonal Specials)
@@ -166,8 +221,17 @@ document.addEventListener("DOMContentLoaded", () => {
     const container = document.getElementById("seasonalBannerContent");
     if (!container) return;
 
-    const seasonalItem = (data.menuItems || []).find(i => i.isSeasonal) || (DEFAULT_COFFEE_DATA.menuItems.find(i => i.isSeasonal));
-    if (!seasonalItem) return;
+    const rawSeasonal = (data.menuItems || []).find(i => i.isSeasonal) || (DEFAULT_COFFEE_DATA.menuItems.find(i => i.isSeasonal));
+    if (!rawSeasonal) return;
+
+    const defaultSeasonal = (DEFAULT_COFFEE_DATA.menuItems || []).find(i => i.id === rawSeasonal.id);
+    const seasonalItem = typeof I18nManager !== "undefined"
+      ? I18nManager.translateItem("menuItems", rawSeasonal, defaultSeasonal)
+      : rawSeasonal;
+
+    const originLabel = typeof I18nManager !== "undefined" ? I18nManager.t("seasonalSpecOrigin") : "嚴選風土與工藝";
+    const notesLabel = typeof I18nManager !== "undefined" ? I18nManager.t("seasonalSpecNotes") : "熟成風味基調";
+    const bookBtnLabel = typeof I18nManager !== "undefined" ? I18nManager.t("seasonalBookBtn") : "即刻預訂席位品鑑";
 
     container.innerHTML = `
       <div>
@@ -176,11 +240,11 @@ document.addEventListener("DOMContentLoaded", () => {
         <p class="seasonal-story">${seasonalItem.desc}</p>
         <div class="seasonal-specs">
           <div class="spec-item">
-            <span class="spec-label">嚴選風土與工藝</span>
+            <span class="spec-label">${originLabel}</span>
             <span class="spec-val">${seasonalItem.origin || '頂級高海拔微批次'}</span>
           </div>
           <div class="spec-item">
-            <span class="spec-label">熟成風味基調</span>
+            <span class="spec-label">${notesLabel}</span>
             <span class="spec-val">${(seasonalItem.notes || []).join(' ｜ ')}</span>
           </div>
         </div>
@@ -188,8 +252,8 @@ document.addEventListener("DOMContentLoaded", () => {
           <span style="font-family: var(--font-display-en); font-size: 1.8rem; font-weight: 700; color: var(--gold-light);">
             NT$ ${Number(seasonalItem.price).toLocaleString()}
           </span>
-          <button class="btn-luxury btn-primary-gold" onclick="prefillReservation('${seasonalItem.name}')">
-            即刻預訂席位品鑑
+          <button class="btn-luxury btn-primary-gold" onclick="prefillReservationById('${seasonalItem.id}')">
+            ${bookBtnLabel}
           </button>
         </div>
       </div>
@@ -204,22 +268,30 @@ document.addEventListener("DOMContentLoaded", () => {
     const container = document.getElementById("interiorGrid");
     if (!container || !data.interiorSpaces) return;
 
-    container.innerHTML = data.interiorSpaces.map(space => `
-      <div class="interior-card">
-        <div class="interior-img-box">
-          <img src="${space.image}" alt="${space.title}" loading="lazy">
-        </div>
-        <div class="interior-info">
-          <div class="interior-en">${space.enTitle}</div>
-          <h3 class="interior-title">${space.title}</h3>
-          <p class="interior-desc">${space.desc}</p>
-          <div class="interior-highlight">
-            <span>❖</span>
-            <span>${space.highlight}</span>
+    const defaultSpacesMap = {};
+    (DEFAULT_COFFEE_DATA.interiorSpaces || []).forEach(d => { defaultSpacesMap[d.id] = d; });
+
+    container.innerHTML = data.interiorSpaces.map(rawSpace => {
+      const space = typeof I18nManager !== "undefined"
+        ? I18nManager.translateItem("interiorSpaces", rawSpace, defaultSpacesMap[rawSpace.id])
+        : rawSpace;
+      return `
+        <div class="interior-card">
+          <div class="interior-img-box">
+            <img src="${space.image}" alt="${space.title}" loading="lazy">
+          </div>
+          <div class="interior-info">
+            <div class="interior-en">${space.enTitle}</div>
+            <h3 class="interior-title">${space.title}</h3>
+            <p class="interior-desc">${space.desc}</p>
+            <div class="interior-highlight">
+              <span>❖</span>
+              <span>${space.highlight}</span>
+            </div>
           </div>
         </div>
-      </div>
-    `).join("");
+      `;
+    }).join("");
   }
 
   // 8. 預約訂位表單送出處理
@@ -247,6 +319,7 @@ document.addEventListener("DOMContentLoaded", () => {
       const saved = StorageManager.addReservation(newRes);
       showToast(`❖ 預約已送出！單號：${saved.id}，典藏管家將於2小時內與您專線聯繫確認。`);
       reservationForm.reset();
+      initReservationCalendar();
     });
   }
 
@@ -266,6 +339,207 @@ document.addEventListener("DOMContentLoaded", () => {
   });
 });
 
+// ================= 多國語言切換控制 =================
+function initLanguageSwitcher() {
+  const switcher = document.getElementById("langSwitcher");
+  const triggerBtn = document.getElementById("langTriggerBtn");
+  if (!switcher || !triggerBtn) return;
+
+  triggerBtn.addEventListener("click", (e) => {
+    e.stopPropagation();
+    switcher.classList.toggle("open");
+  });
+
+  document.addEventListener("click", (e) => {
+    if (!switcher.contains(e.target)) {
+      switcher.classList.remove("open");
+    }
+  });
+}
+
+window.changeSiteLanguage = function(langCode) {
+  if (typeof I18nManager === "undefined") return;
+  I18nManager.setLanguage(langCode);
+  const switcher = document.getElementById("langSwitcher");
+  if (switcher) switcher.classList.remove("open");
+
+  const langObj = SUPPORTED_LANGUAGES.find(l => l.code === langCode);
+  const langName = langObj ? langObj.label : langCode;
+  showToast(`${I18nManager.t("toastLangSwitched")}${langName}`);
+};
+
+// ================= 一鍵回到頂部懸浮按鈕 =================
+function initBackToTopBtn() {
+  const btn = document.getElementById("backToTopBtn");
+  if (!btn) return;
+
+  window.addEventListener("scroll", () => {
+    if (window.scrollY > 350) {
+      btn.classList.add("visible");
+    } else {
+      btn.classList.remove("visible");
+    }
+  });
+
+  btn.addEventListener("click", () => {
+    window.scrollTo({
+      top: 0,
+      behavior: "smooth"
+    });
+  });
+}
+
+// ================= 可視化古典日曆選擇器 (Visual Calendar Widget) =================
+let calendarCurrentYear = new Date().getFullYear();
+let calendarCurrentMonth = new Date().getMonth(); // 0-based
+let selectedReservationDate = "";
+
+function initReservationCalendar() {
+  const calendarContainer = document.getElementById("reservationCalendarWidget");
+  if (!calendarContainer) return;
+
+  // 預設選中日期：明天
+  const targetDate = new Date();
+  targetDate.setDate(targetDate.getDate() + 1);
+  const yyyy = targetDate.getFullYear();
+  const mm = String(targetDate.getMonth() + 1).padStart(2, '0');
+  const dd = String(targetDate.getDate()).padStart(2, '0');
+  selectedReservationDate = `${yyyy}-${mm}-${dd}`;
+
+  calendarCurrentYear = targetDate.getFullYear();
+  calendarCurrentMonth = targetDate.getMonth();
+
+  const hiddenInput = document.getElementById("resDate");
+  if (hiddenInput) {
+    hiddenInput.value = selectedReservationDate;
+  }
+
+  renderReservationCalendar();
+}
+
+function renderReservationCalendar() {
+  const container = document.getElementById("reservationCalendarWidget");
+  if (!container) return;
+
+  const hasI18n = typeof I18nManager !== "undefined";
+  const monthNames = hasI18n ? I18nManager.t("calMonths") : ["一月", "二月", "三月", "四月", "五月", "六月", "七月", "八月", "九月", "十月", "十一月", "十二月"];
+  const monthNamesEn = hasI18n ? I18nManager.t("calMonthsEn") : ["JANUARY", "FEBRUARY", "MARCH", "APRIL", "MAY", "JUNE", "JULY", "AUGUST", "SEPTEMBER", "OCTOBER", "NOVEMBER", "DECEMBER"];
+  const weekDays = hasI18n ? I18nManager.t("calWeekdays") : ["日", "一", "二", "三", "四", "五", "六"];
+  const prevLabel = hasI18n ? I18nManager.t("calPrevMonth") : "◀ 上個月";
+  const nextLabel = hasI18n ? I18nManager.t("calNextMonth") : "下個月 ▶";
+  const limitLabel = hasI18n ? I18nManager.t("calLimitBadge") : "每日僅限量接待 4 席";
+
+  // 當月第一天星期幾 (0 = 週日)
+  const firstDayIndex = new Date(calendarCurrentYear, calendarCurrentMonth, 1).getDay();
+  // 當月總天數
+  const totalDaysInMonth = new Date(calendarCurrentYear, calendarCurrentMonth + 1, 0).getDate();
+  // 上個月總天數
+  const prevMonthDays = new Date(calendarCurrentYear, calendarCurrentMonth, 0).getDate();
+
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+
+  let daysHtml = "";
+
+  // 1. 上月補齊格子
+  for (let i = firstDayIndex - 1; i >= 0; i--) {
+    daysHtml += `<div class="calendar-day-cell disabled"><span>${prevMonthDays - i}</span></div>`;
+  }
+
+  // 2. 當月所有日期
+  for (let day = 1; day <= totalDaysInMonth; day++) {
+    const thisDate = new Date(calendarCurrentYear, calendarCurrentMonth, day);
+    const dateStr = `${calendarCurrentYear}-${String(calendarCurrentMonth + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+    
+    const isPast = thisDate < today;
+    const isToday = thisDate.getTime() === today.getTime();
+    const isSelected = dateStr === selectedReservationDate;
+
+    let cellClasses = ["calendar-day-cell"];
+    if (isPast) cellClasses.push("disabled");
+    if (isToday) cellClasses.push("today");
+    if (isSelected) cellClasses.push("selected");
+
+    const clickAttr = isPast ? "" : `onclick="selectCalendarDate('${dateStr}')"`;
+
+    daysHtml += `
+      <div class="${cellClasses.join(' ')}" ${clickAttr} title="${dateStr}">
+        <span>${day}</span>
+      </div>
+    `;
+  }
+
+  // 3. 次月補齊格子
+  const totalRendered = firstDayIndex + totalDaysInMonth;
+  const remaining = (7 - (totalRendered % 7)) % 7;
+  for (let j = 1; j <= remaining; j++) {
+    daysHtml += `<div class="calendar-day-cell disabled"><span>${j}</span></div>`;
+  }
+
+  // 格式化提示文字
+  let formattedHint = hasI18n ? I18nManager.t("calSelectPrompt") : "請直接點選可預約日期";
+  if (selectedReservationDate) {
+    const parts = selectedReservationDate.split('-');
+    const selD = new Date(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2]));
+    const prefix = hasI18n ? I18nManager.t("calSelectedPrefix") : "❖ 已選擇預約日期：";
+    const lang = hasI18n ? I18nManager.currentLang : "zh-TW";
+    if (lang === "zh-TW") {
+      formattedHint = `${prefix}${parts[0]} 年 ${parts[1]} 月 ${parts[2]} 日（週${weekDays[selD.getDay()]}）`;
+    } else {
+      formattedHint = `${prefix}${selectedReservationDate} (${weekDays[selD.getDay()]})`;
+    }
+  }
+
+  const monthTitleText = monthNamesEn[calendarCurrentMonth]
+    ? `${calendarCurrentYear} ${monthNames[calendarCurrentMonth]} ｜ ${monthNamesEn[calendarCurrentMonth]}`
+    : `${monthNames[calendarCurrentMonth]} ${calendarCurrentYear}`;
+
+  container.innerHTML = `
+    <div class="calendar-nav-bar">
+      <button type="button" class="calendar-nav-btn" onclick="navigateCalendarMonth(-1)">${prevLabel}</button>
+      <div class="calendar-month-title">
+        ${monthTitleText}
+      </div>
+      <button type="button" class="calendar-nav-btn" onclick="navigateCalendarMonth(1)">${nextLabel}</button>
+    </div>
+
+    <div class="calendar-weekdays-row">
+      ${weekDays.map(d => `<div>${d}</div>`).join("")}
+    </div>
+
+    <div class="calendar-grid-days">
+      ${daysHtml}
+    </div>
+
+    <div class="calendar-selected-hint">
+      <span id="calendarSelectedDisplay">${formattedHint}</span>
+      <span style="font-size: 0.72rem; color: var(--gold-light);">${limitLabel}</span>
+    </div>
+  `;
+}
+
+window.navigateCalendarMonth = function(delta) {
+  calendarCurrentMonth += delta;
+  if (calendarCurrentMonth < 0) {
+    calendarCurrentMonth = 11;
+    calendarCurrentYear--;
+  } else if (calendarCurrentMonth > 11) {
+    calendarCurrentMonth = 0;
+    calendarCurrentYear++;
+  }
+  renderReservationCalendar();
+};
+
+window.selectCalendarDate = function(dateStr) {
+  selectedReservationDate = dateStr;
+  const hiddenInput = document.getElementById("resDate");
+  if (hiddenInput) {
+    hiddenInput.value = dateStr;
+  }
+  renderReservationCalendar();
+  showToast(`已選定預約日期：${dateStr}`);
+};
+
 // ================= 尊榮茶包線上販賣、規格選擇與購物車邏輯 =================
 // 儲存每款茶當前選定的規格 ID 與購買數量
 const activeTeaSelections = {};
@@ -274,9 +548,14 @@ function initTeaProducts(data) {
   const container = document.getElementById("teaGrid");
   if (!container) return;
 
-  const teaProducts = data.teaProducts || DEFAULT_COFFEE_DATA.teaProducts || [];
+  const rawTeaProducts = data.teaProducts || DEFAULT_COFFEE_DATA.teaProducts || [];
+  const hasI18n = typeof I18nManager !== "undefined";
+  const specLabelText = hasI18n ? I18nManager.t("teaSpecLabel") : "❖ 請選擇典藏禮遇規格";
+  const addCartText = hasI18n ? I18nManager.t("teaAddToCart") : "加入典藏購物袋";
 
-  container.innerHTML = teaProducts.map(tea => {
+  container.innerHTML = rawTeaProducts.map(rawTea => {
+    const tea = hasI18n ? I18nManager.translateItem("teaProducts", rawTea) : rawTea;
+
     // 預設選中第一個規格
     if (!activeTeaSelections[tea.id]) {
       activeTeaSelections[tea.id] = {
@@ -324,7 +603,7 @@ function initTeaProducts(data) {
           <!-- 規格選擇器 -->
           <div class="tea-spec-section">
             <div class="tea-spec-label">
-              <span>❖ 請選擇典藏禮遇規格</span>
+              <span>${specLabelText}</span>
               <span id="teaCurrentPrice_${tea.id}" style="color: var(--gold-light); font-weight: 700; font-family: var(--font-display-en);">
                 NT$ ${Number(currentSpec.price).toLocaleString()}
               </span>
@@ -343,7 +622,7 @@ function initTeaProducts(data) {
             </div>
             <button type="button" class="btn-add-cart" onclick="addTeaToCartAction('${tea.id}')">
               <span>🛍</span>
-              <span>加入典藏購物袋</span>
+              <span>${addCartText}</span>
             </button>
           </div>
         </div>
@@ -406,15 +685,16 @@ window.changeTeaCardQty = function(teaId, delta) {
 // 點擊「加入典藏購物袋」
 window.addTeaToCartAction = function(teaId) {
   const data = StorageManager.loadData();
-  const tea = (data.teaProducts || []).find(t => t.id === teaId);
-  if (!tea) return;
+  const rawTea = (data.teaProducts || []).find(t => t.id === teaId);
+  if (!rawTea) return;
 
+  const tea = typeof I18nManager !== "undefined" ? I18nManager.translateItem("teaProducts", rawTea) : rawTea;
   const selection = activeTeaSelections[teaId] || { specId: tea.specs[0].id, qty: 1 };
   const spec = tea.specs.find(s => s.id === selection.specId) || tea.specs[0];
   const qty = selection.qty || 1;
 
   StorageManager.addToCart(tea, spec, qty);
-  showToast(`❖ 已將【${tea.name} - ${spec.name}】× ${qty} 加入典藏購物袋！`);
+  showToast(`❖ ${tea.name} (${spec.name}) × ${qty}`);
   openCartDrawer();
 };
 
@@ -479,15 +759,19 @@ function renderCartDrawer() {
   const cart = StorageManager.getCart();
 
   if (cart.length === 0) {
+    const hasI18n = typeof I18nManager !== "undefined";
+    const emptyTitle = hasI18n ? I18nManager.t("cartEmptyTitle") : "典藏購物袋目前尚無商品";
+    const emptyDesc = hasI18n ? I18nManager.t("cartEmptyDesc") : "請挑選傳承古樹名茶包或頂級禮盒，由專屬管家為您安排精緻包裝。";
+    const browseBtn = hasI18n ? I18nManager.t("cartBrowseTeaBtn") : "瀏覽莊園名茶";
     listContainer.innerHTML = `
       <div style="text-align: center; padding: 60px 20px; color: var(--text-secondary);">
         <div style="font-size: 2.4rem; color: var(--gold-primary); margin-bottom: 12px;">🛍</div>
-        <p style="font-size: 1.05rem; color: var(--text-primary); margin-bottom: 8px;">典藏購物袋目前尚無商品</p>
+        <p style="font-size: 1.05rem; color: var(--text-primary); margin-bottom: 8px;">${emptyTitle}</p>
         <p style="font-size: 0.85rem; color: var(--text-muted); line-height: 1.7; margin-bottom: 24px;">
-          請挑選傳承古樹名茶包或頂級禮盒，由專屬管家為您安排精緻包裝。
+          ${emptyDesc}
         </p>
         <button class="btn-luxury btn-outline-gold" onclick="closeCartDrawer(); document.getElementById('teaSection').scrollIntoView({behavior:'smooth'})">
-          瀏覽莊園名茶
+          ${browseBtn}
         </button>
       </div>
     `;
@@ -653,14 +937,21 @@ function handleCheckoutSubmission(e) {
 // 商品詳情彈窗開啟
 window.openProductModal = function(itemId) {
   const data = StorageManager.loadData();
-  const item = (data.menuItems || []).find(i => i.id === itemId);
-  if (!item) return;
+  const rawItem = (data.menuItems || []).find(i => i.id === itemId);
+  if (!rawItem) return;
+
+  const defaultItem = (DEFAULT_COFFEE_DATA.menuItems || []).find(d => d.id === rawItem.id);
+  const hasI18n = typeof I18nManager !== "undefined";
+  const item = hasI18n ? I18nManager.translateItem("menuItems", rawItem, defaultItem) : rawItem;
 
   const modal = document.getElementById("productModal");
   const modalContent = document.getElementById("productModalBody");
   if (!modal || !modalContent) return;
 
   const notesHtml = (item.notes || []).map(n => `<span class="menu-card-tag" style="font-size: 0.85rem; padding: 4px 10px;">${n}</span>`).join("");
+  const originLabel = hasI18n ? I18nManager.t("modalOriginLabel") : "❖ 風土產區與處理法";
+  const notesLabel = hasI18n ? I18nManager.t("modalNotesLabel") : "風味品鑑筆記 (Tasting Notes)";
+  const reserveBtnLabel = hasI18n ? I18nManager.t("modalReserveBtn") : "立即預約此款席位";
 
   modalContent.innerHTML = `
     <div style="display: grid; grid-template-columns: 1fr 1.2fr; gap: 32px; align-items: start;">
@@ -680,18 +971,18 @@ window.openProductModal = function(itemId) {
         </p>
 
         <div style="background: rgba(30, 20, 14, 0.6); border-left: 3px solid var(--gold-primary); padding: 14px 18px; margin-bottom: 20px; font-size: 0.88rem;">
-          <div style="color: var(--gold-light); margin-bottom: 4px;">❖ 風土產區與處理法</div>
+          <div style="color: var(--gold-light); margin-bottom: 4px;">${originLabel}</div>
           <div style="color: var(--text-primary);">${item.origin || '微批次莊園直供'} ｜ ${item.process || '經典工藝熟成'}</div>
         </div>
 
         <div style="margin-bottom: 28px;">
-          <div style="font-size: 0.82rem; color: var(--gold-primary); margin-bottom: 8px; letter-spacing: 0.08em;">風味品鑑筆記 (Tasting Notes)</div>
+          <div style="font-size: 0.82rem; color: var(--gold-primary); margin-bottom: 8px; letter-spacing: 0.08em;">${notesLabel}</div>
           <div style="display: flex; gap: 8px; flex-wrap: wrap;">${notesHtml}</div>
         </div>
 
         <div style="display: flex; gap: 14px;">
-          <button class="btn-luxury btn-primary-gold" onclick="closeProductModal(); prefillReservation('${item.name}')" style="flex: 1;">
-            立即預約此款席位
+          <button class="btn-luxury btn-primary-gold" onclick="closeProductModal(); prefillReservationById('${item.id}')" style="flex: 1;">
+            ${reserveBtnLabel}
           </button>
         </div>
       </div>
@@ -707,11 +998,24 @@ window.closeProductModal = function() {
   if (modal) modal.classList.remove("active");
 };
 
+// 依品項 ID 安全預填預約備註（避免英文/法文單引號造成字串跳脫問題）
+window.prefillReservationById = function(itemId) {
+  const data = StorageManager.loadData();
+  const rawItem = (data.menuItems || []).find(i => i.id === itemId);
+  if (!rawItem) return;
+  const defaultItem = (DEFAULT_COFFEE_DATA.menuItems || []).find(d => d.id === rawItem.id);
+  const item = typeof I18nManager !== "undefined"
+    ? I18nManager.translateItem("menuItems", rawItem, defaultItem)
+    : rawItem;
+  prefillReservation(item.name);
+};
+
 // 點擊預訂跳轉並帶入備註
 window.prefillReservation = function(itemName) {
   const notesField = document.getElementById("resNotes");
+  const prefix = typeof I18nManager !== "undefined" ? I18nManager.t("prefillNotePrefix") : "希望優先預訂品鑑專屬品項：";
   if (notesField) {
-    notesField.value = `希望優先預訂品鑑專屬品項：【${itemName}】`;
+    notesField.value = `${prefix}【${itemName}】`;
   }
   const reservationSection = document.getElementById("reservation");
   if (reservationSection) {
@@ -745,15 +1049,17 @@ function initAmbientSoundPlayer() {
   if (!soundBtn) return;
 
   soundBtn.addEventListener("click", () => {
+    const playingText = typeof I18nManager !== "undefined" ? I18nManager.t("soundBtnPlaying") : "沉浸氛圍中";
+    const idleText = typeof I18nManager !== "undefined" ? I18nManager.t("soundBtnIdle") : "放鬆黑膠氛圍";
     if (!isPlayingAmbient) {
       startAmbientAudio();
       soundBtn.classList.add("playing");
-      soundBtn.querySelector(".sound-text").textContent = "沉浸氛圍中";
+      soundBtn.querySelector(".sound-text").textContent = playingText;
       showToast("❖ 已啟動私人會所放鬆音樂與暖黑膠聲景");
     } else {
       stopAmbientAudio();
       soundBtn.classList.remove("playing");
-      soundBtn.querySelector(".sound-text").textContent = "放鬆黑膠氛圍";
+      soundBtn.querySelector(".sound-text").textContent = idleText;
       showToast("已靜音音樂氛圍");
     }
   });

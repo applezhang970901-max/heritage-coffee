@@ -360,12 +360,16 @@ h1, h2, h3, h4, h5 {
 
 /* 橫幅主視覺區 (Hero Section) */
 .hero-section {
-  min-height: 92vh;
-  padding: 136px 24px 80px;
-  background:
-    radial-gradient(circle at 50% 42%, rgba(197, 160, 89, 0.08) 0%, rgba(15, 10, 7, 0.92) 72%),
-    linear-gradient(180deg, rgba(12, 8, 5, 0.72) 0%, rgba(18, 12, 8, 0.84) 55%, var(--bg-darkest) 100%),
-    url('https://images.unsplash.com/photo-1442512595331-e89e73853f31?auto=format&fit=crop&w=1920&q=85') center/cover no-repeat;
+  position: relative;
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 120px 24px 60px;
+  background: linear-gradient(180deg, rgba(15, 10, 7, 0.5) 0%, rgba(20, 14, 10, 0.85) 60%, var(--bg-darkest) 100%),
+              url('https://images.unsplash.com/photo-1442512595331-e89e73853f31?auto=format&fit=crop&w=1920&q=85') center/cover no-repeat;
+  background-attachment: fixed;
 }
 
 .hero-overlay {

@@ -92,7 +92,7 @@ const DEFAULT_COFFEE_DATA = {
       enTitle: "The Antique Oak Library",
       desc: "環繞頂天立地之胡桃木雕花書架，藏有自18世紀以來的莊園地理與植物學手稿。配置英國進口 Chesterfield 深棕揉皮翼背扶手椅與安妮女王式茶几，讓人在老木香與書香中品味片刻安詳。",
       highlight: "低照度溫暖黃銅閱讀燈 ｜ 羊毛混紡吸音厚織地毯",
-      image: "https://images.unsplash.com/photo-1541123437800-1bb1317badc2?auto=format&fit=crop&w=1000&q=80"
+      image: "https://preply.com/wp-content/uploads/2018/04/dictionary2-1024x512.jpeg"
     },
     {
       id: "marble-bar",
@@ -108,7 +108,7 @@ const DEFAULT_COFFEE_DATA = {
       enTitle: "The Private Glass Conservatory",
       desc: "復古鑄鐵落地窗引進庭院中百年松柏與苔蘚庭園景致。陽光穿過樹梢灑在天然石灰華石桌面上，微風輕拂時綠意盎然，專為想要徹底放鬆身心、享受午後陽光的賓客所保留。",
       highlight: "日照自然天光 ｜ 靜音水景循環 ｜ 四季庭院枯山水景觀",
-      image: "https://images.unsplash.com/photo-1525610553991-2bede1a236e2?auto=format&fit=crop&w=1000&q=80"
+      image: "https://i.epochtimes.com/assets/uploads/2022/09/id13817410-13.jpg"
     },
     {
       id: "reserve-salon",
@@ -419,9 +419,27 @@ const StorageManager = {
       const stored = localStorage.getItem(this.STORAGE_KEY);
       if (stored) {
         const parsed = JSON.parse(stored);
-        // 保證結構完整性（若舊版本缺 teaProducts 或 orders 則補齊）
+        // 保證結構完整性（若舊版本缺 teaProducts、orders 或 interiorSpaces 則補齊）
         if (!parsed.teaProducts) parsed.teaProducts = DEFAULT_COFFEE_DATA.teaProducts;
         if (!parsed.orders) parsed.orders = DEFAULT_COFFEE_DATA.orders;
+        if (!parsed.interiorSpaces) parsed.interiorSpaces = DEFAULT_COFFEE_DATA.interiorSpaces;
+
+        // 若舊版暫存為初始 unsplash 圖片，自動同步更新為指定的新連結
+        let changed = false;
+        parsed.interiorSpaces.forEach(space => {
+          if (space.id === "oak-library" && space.image.includes("unsplash.com/photo-1541123437800")) {
+            space.image = "https://preply.com/wp-content/uploads/2018/04/dictionary2-1024x512.jpeg";
+            changed = true;
+          }
+          if (space.id === "conservatory" && space.image.includes("unsplash.com/photo-1525610553991")) {
+            space.image = "https://i.epochtimes.com/assets/uploads/2022/09/id13817410-13.jpg";
+            changed = true;
+          }
+        });
+        if (changed) {
+          localStorage.setItem(this.STORAGE_KEY, JSON.stringify(parsed));
+        }
+
         return parsed;
       }
     } catch (e) {
@@ -622,5 +640,25 @@ const StorageManager = {
     data.reservations = data.reservations.filter(r => r.id !== resId);
     this.saveData(data);
     return true;
+  },
+
+  // ================= 店內設計空間 CRUD =================
+  getInteriorSpaces() {
+    const data = this.loadData();
+    return data.interiorSpaces || DEFAULT_COFFEE_DATA.interiorSpaces;
+  },
+
+  updateInteriorSpace(updatedSpace) {
+    const data = this.loadData();
+    if (!data.interiorSpaces) {
+      data.interiorSpaces = JSON.parse(JSON.stringify(DEFAULT_COFFEE_DATA.interiorSpaces));
+    }
+    const index = data.interiorSpaces.findIndex(s => s.id === updatedSpace.id);
+    if (index !== -1) {
+      data.interiorSpaces[index] = { ...data.interiorSpaces[index], ...updatedSpace };
+      this.saveData(data);
+      return true;
+    }
+    return false;
   }
 };

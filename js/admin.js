@@ -21,7 +21,7 @@ window.closeAdminModal = function() {
   if (modal) modal.classList.remove("active");
 };
 
-// 切換後台分頁標籤（菜單管理 vs 預約名單 vs 訂單管理）
+// 切換後台分頁標籤（菜單管理 vs 空間設計 vs 預約名單 vs 訂單管理）
 window.switchAdminTab = function(tabName) {
   const tabs = document.querySelectorAll(".admin-tab");
   tabs.forEach(t => t.classList.remove("active"));
@@ -30,10 +30,12 @@ window.switchAdminTab = function(tabName) {
   if (targetTab) targetTab.classList.add("active");
 
   const menuSection = document.getElementById("adminMenuSection");
+  const interiorSection = document.getElementById("adminInteriorSection");
   const resSection = document.getElementById("adminResSection");
   const ordersSection = document.getElementById("adminOrdersSection");
 
   if (menuSection) menuSection.style.display = tabName === "menu" ? "block" : "none";
+  if (interiorSection) interiorSection.style.display = tabName === "interior" ? "block" : "none";
   if (resSection) resSection.style.display = tabName === "res" ? "block" : "none";
   if (ordersSection) ordersSection.style.display = tabName === "orders" ? "block" : "none";
 };
@@ -42,6 +44,7 @@ window.switchAdminTab = function(tabName) {
 window.refreshAdminTables = function() {
   const data = StorageManager.loadData();
   renderAdminMenuTable(data.menuItems || []);
+  renderAdminInteriorTable(data.interiorSpaces || []);
   renderAdminResTable(data.reservations || []);
   renderAdminOrdersTable(data.orders || []);
 };
@@ -214,6 +217,89 @@ window.handleDeleteOrderAction = function(orderId) {
   }
 };
 
+// 4. 渲染空間設計管理表格 (Read for Interior Spaces)
+function renderAdminInteriorTable(spaces) {
+  const tbody = document.getElementById("adminInteriorTableBody");
+  if (!tbody) return;
+
+  if (!spaces || spaces.length === 0) {
+    tbody.innerHTML = `<tr><td colspan="5" style="text-align: center; color: var(--text-muted); padding: 30px;">尚無店內空間資料。</td></tr>`;
+    return;
+  }
+
+  tbody.innerHTML = spaces.map(space => `
+    <tr>
+      <td style="width: 70px;">
+        <img src="${space.image || ''}" alt="${space.title}" style="width: 60px; height: 45px; object-fit: cover; border-radius: 2px; border: 1px solid var(--border-gold);">
+      </td>
+      <td>
+        <strong style="color: var(--text-primary); font-size: 0.95rem;">${space.title}</strong>
+        <div style="font-size: 0.74rem; color: var(--gold-primary);">${space.enTitle || ''}</div>
+      </td>
+      <td style="font-size: 0.82rem; color: var(--text-secondary); max-width: 320px; line-height: 1.6;">
+        ${space.desc}
+      </td>
+      <td style="font-size: 0.78rem; color: var(--gold-light);">
+        ${space.highlight || '無'}
+      </td>
+      <td>
+        <button class="btn-sm-action" onclick="openEditInteriorModal('${space.id}')">編輯空間</button>
+      </td>
+    </tr>
+  `).join("");
+}
+
+// 空間設計編輯彈窗 (Update for Interior Spaces)
+window.openEditInteriorModal = function(id) {
+  const data = StorageManager.loadData();
+  const space = (data.interiorSpaces || []).find(s => s.id === id);
+  if (!space) return;
+
+  document.getElementById("interiorId").value = space.id;
+  document.getElementById("interiorTitle").value = space.title || "";
+  document.getElementById("interiorEnTitle").value = space.enTitle || "";
+  document.getElementById("interiorImage").value = space.image || "";
+  document.getElementById("interiorHighlight").value = space.highlight || "";
+  document.getElementById("interiorDesc").value = space.desc || "";
+
+  document.getElementById("interiorModalOverlay").classList.add("active");
+};
+
+window.closeInteriorModal = function() {
+  const modal = document.getElementById("interiorModalOverlay");
+  if (modal) modal.classList.remove("active");
+};
+
+window.handleSaveInteriorSpace = function(e) {
+  e.preventDefault();
+
+  const id = document.getElementById("interiorId").value;
+  const title = document.getElementById("interiorTitle").value.trim();
+  const enTitle = document.getElementById("interiorEnTitle").value.trim();
+  const image = document.getElementById("interiorImage").value.trim();
+  const highlight = document.getElementById("interiorHighlight").value.trim();
+  const desc = document.getElementById("interiorDesc").value.trim();
+
+  if (!title || !image || !desc) {
+    alert("請確實填寫空間名稱、照片網址與故事描述。");
+    return;
+  }
+
+  const updatedSpace = {
+    id,
+    title,
+    enTitle,
+    image,
+    highlight,
+    desc
+  };
+
+  StorageManager.updateInteriorSpace(updatedSpace);
+  showToast(`❖ 已成功更新空間：${title}！前台已即時同步展示。`);
+  closeInteriorModal();
+  refreshAdminTables();
+};
+
 // 4. 菜單品項 CRUD: 新增 / 編輯彈窗 (Create / Update)
 let editingItemId = null;
 
@@ -369,5 +455,9 @@ function initAdminModal() {
   const form = document.getElementById("itemForm");
   if (form) {
     form.addEventListener("submit", handleSaveItem);
+  }
+  const interiorForm = document.getElementById("interiorForm");
+  if (interiorForm) {
+    interiorForm.addEventListener("submit", handleSaveInteriorSpace);
   }
 }

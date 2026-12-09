@@ -2209,3 +2209,211 @@ h1, h2, h3, h4, h5 {
     gap: 8px;
   }
 }
+
+
+/* ==========================================================================
+   開站 12 秒聖誕雪花飄落特效 ＋ 儀式感預約邀請函
+   ========================================================================== */
+
+.opening-snow-canvas {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+  pointer-events: none;
+  z-index: 997;
+  opacity: 1;
+  transition: opacity 2.2s ease-out;
+}
+
+.opening-snow-canvas.fade-out {
+  opacity: 0;
+}
+
+/* ================= 儀式感預約成功邀請函彈窗 (Official Invitation Modal) ================= */
+.invitation-modal-container {
+  max-width: 680px;
+  background: radial-gradient(circle at 50% 0%, #2B1F16 0%, #150E09 100%);
+  border: 1px solid var(--gold-primary);
+  padding: 16px;
+}
+
+.invitation-card-wrap {
+  border: 1px solid rgba(197, 160, 89, 0.55);
+  padding: 36px 34px 30px;
+  position: relative;
+  background: radial-gradient(circle at center, rgba(42, 30, 21, 0.55) 0%, rgba(16, 11, 8, 0.9) 100%);
+  text-align: center;
+}
+
+.invitation-card-wrap::before {
+  content: "LH";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  font-family: var(--font-display-en);
+  font-size: 13rem;
+  font-weight: 700;
+  color: rgba(197, 160, 89, 0.035);
+  pointer-events: none;
+  user-select: none;
+}
+
+.inv-corner {
+  position: absolute;
+  color: var(--gold-primary);
+  font-size: 0.9rem;
+  opacity: 0.75;
+}
+.inv-corner-tl { top: 10px; left: 12px; }
+.inv-corner-tr { top: 10px; right: 12px; }
+.inv-corner-bl { bottom: 10px; left: 12px; }
+.inv-corner-br { bottom: 10px; right: 12px; }
+
+.inv-wax-seal {
+  width: 74px;
+  height: 74px;
+  margin: 0 auto 14px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 35%, #A62634 0%, #581219 70%, #36090D 100%);
+  border: 2px solid var(--gold-light);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--gold-light);
+  font-family: var(--font-display-en);
+  font-size: 1.65rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  box-shadow: 0 8px 25px rgba(0, 0, 0, 0.7), 0 0 18px rgba(166, 38, 52, 0.45);
+}
+
+.inv-status-pill {
+  display: inline-block;
+  padding: 4px 14px;
+  background: rgba(197, 160, 89, 0.14);
+  border: 1px solid var(--border-gold);
+  color: var(--gold-light);
+  font-size: 0.76rem;
+  letter-spacing: 0.12em;
+  margin-bottom: 12px;
+}
+
+.inv-title {
+  font-size: clamp(1.5rem, 3vw, 2rem);
+  color: #FFFDF9;
+  margin-bottom: 8px;
+}
+
+.inv-greeting {
+  font-size: 1.15rem;
+  color: var(--gold-light);
+  margin-bottom: 16px;
+}
+
+.inv-details-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 12px 20px;
+  text-align: left;
+  background: rgba(16, 11, 8, 0.72);
+  border: 1px solid rgba(197, 160, 89, 0.25);
+  padding: 20px 22px;
+  margin: 20px 0;
+  position: relative;
+  z-index: 2;
+}
+
+.inv-detail-item {
+  border-bottom: 1px dashed rgba(197, 160, 89, 0.15);
+  padding-bottom: 8px;
+}
+
+.inv-detail-full {
+  grid-column: 1 / -1;
+}
+
+.inv-detail-label {
+  font-size: 0.74rem;
+  color: var(--gold-primary);
+  letter-spacing: 0.08em;
+  display: block;
+  margin-bottom: 2px;
+}
+
+.inv-detail-val {
+  font-size: 0.94rem;
+  color: var(--text-primary);
+  font-weight: 500;
+}
+
+.inv-quote-box {
+  font-style: italic;
+  color: var(--text-secondary);
+  font-size: 0.92rem;
+  line-height: 1.8;
+  margin-bottom: 10px;
+  position: relative;
+  z-index: 2;
+}
+
+.inv-signature {
+  font-family: var(--font-serif-en);
+  color: var(--gold-light);
+  font-size: 0.92rem;
+  letter-spacing: 0.06em;
+  margin-bottom: 24px;
+}
+
+.inv-actions {
+  display: flex;
+  justify-content: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  position: relative;
+  z-index: 2;
+}
+
+@media (max-width: 900px) {
+  .xmas-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 600px) {
+  .inv-details-grid {
+    grid-template-columns: 1fr;
+  }
+  .invitation-card-wrap {
+    padding: 26px 18px 22px;
+  }
+}
+
+@media print {
+  body * {
+    visibility: hidden !important;
+  }
+  #invitationModal,
+  #invitationModal * {
+    visibility: visible !important;
+  }
+  #invitationModal {
+    position: fixed !important;
+    inset: 0 !important;
+    background: #FFFDF9 !important;
+    padding: 0 !important;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+  }
+  .invitation-modal-container {
+    box-shadow: none !important;
+    max-height: none !important;
+    width: 100% !important;
+  }
+  .inv-actions,
+  #invitationModal .modal-close-btn {
+    display: none !important;
+  }
+}

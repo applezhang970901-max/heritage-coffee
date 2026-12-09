@@ -16,6 +16,8 @@
   <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
+  <!-- 開站 12 秒聖誕雪花飄落特效畫布 -->
+  <canvas id="openingSnowCanvas" class="opening-snow-canvas" aria-hidden="true"></canvas>
 
   <!-- ================= 頂部導航列 ================= -->
   <header class="site-header">
@@ -629,6 +631,84 @@
     </div>
   </div>
 
+  <!-- ================= 互動彈窗：預約成功儀式感邀請函 (VIP Invitation Modal) ================= -->
+  <div class="modal-overlay" id="invitationModal" onclick="if(event.target===this) closeInvitationModal()">
+    <div class="modal-container invitation-modal-container">
+      <button class="modal-close-btn" onclick="closeInvitationModal()">✕</button>
+      <div class="invitation-card-wrap">
+        <span class="inv-corner inv-corner-tl">❖</span>
+        <span class="inv-corner inv-corner-tr">❖</span>
+        <span class="inv-corner inv-corner-bl">❖</span>
+        <span class="inv-corner inv-corner-br">❖</span>
+
+        <div class="inv-wax-seal">LH</div>
+        <div style="font-family: var(--font-display-en); font-size: 0.76rem; color: var(--gold-primary); letter-spacing: 0.2em; margin-bottom: 10px;" data-i18n="invPretitle">
+          INVITATION OFFICIELLE ｜ L'HÉRITAGE PRIVATE SALON
+        </div>
+        <div class="inv-status-pill" data-i18n="invBadgeStatus">席位預約成功 · 專屬管家已立案</div>
+        <h2 class="inv-title" data-i18n="invTitle">尊榮私人沙龍邀請函</h2>
+        <div class="heritage-divider"><span>❖</span></div>
+
+        <div class="inv-greeting">
+          <span data-i18n="invGreetingPre">敬邀 </span><strong id="invGuestTitleName" style="color: #FFFDF9;"></strong><span data-i18n="invGreetingPost"> 閣下 蒞臨鑑賞</span>
+        </div>
+
+        <div class="inv-details-grid">
+          <div class="inv-detail-item">
+            <span class="inv-detail-label" data-i18n="invNoLabel">邀請函編號</span>
+            <span class="inv-detail-val" id="invDetailId" style="font-family: var(--font-display-en); color: var(--gold-light);"></span>
+          </div>
+          <div class="inv-detail-item">
+            <span class="inv-detail-label" data-i18n="invGuestLabel">受邀貴賓</span>
+            <span class="inv-detail-val" id="invDetailName"></span>
+          </div>
+          <div class="inv-detail-item">
+            <span class="inv-detail-label" data-i18n="invSalonLabel">預約沙龍空間</span>
+            <span class="inv-detail-val" id="invDetailSalon"></span>
+          </div>
+          <div class="inv-detail-item">
+            <span class="inv-detail-label" data-i18n="invGuestsLabel">貴賓人數</span>
+            <span class="inv-detail-val" id="invDetailGuests"></span>
+          </div>
+          <div class="inv-detail-item">
+            <span class="inv-detail-label" data-i18n="invDateLabel">蒞臨日期</span>
+            <span class="inv-detail-val" id="invDetailDate" style="font-family: var(--font-display-en); color: var(--gold-light);"></span>
+          </div>
+          <div class="inv-detail-item">
+            <span class="inv-detail-label" data-i18n="invTimeLabel">鑑賞時段</span>
+            <span class="inv-detail-val" id="invDetailTime"></span>
+          </div>
+          <div class="inv-detail-item">
+            <span class="inv-detail-label" data-i18n="invPhoneLabel">聯絡專線</span>
+            <span class="inv-detail-val" id="invDetailPhone"></span>
+          </div>
+          <div class="inv-detail-item">
+            <span class="inv-detail-label" data-i18n="invAddrLabel">私邸地址</span>
+            <span class="inv-detail-val" data-i18n="invAddrVal">台北市大安區青田街私邸 18 號</span>
+          </div>
+          <div class="inv-detail-item inv-detail-full" style="border-bottom: none; padding-bottom: 0;">
+            <span class="inv-detail-label" data-i18n="invNotesLabel">專屬品味備註</span>
+            <span class="inv-detail-val" id="invDetailNotes"></span>
+          </div>
+        </div>
+
+        <p class="inv-quote-box" data-i18n="invQuote">
+          「在時光靜謐的角落，我們已備妥溫熱瓷盞與老橡木微光，靜候您的光臨。」
+        </p>
+        <div class="inv-signature" data-i18n="invButlerSign">L'HÉRITAGE 首席侍豆管家 謹啟</div>
+
+        <div class="inv-actions">
+          <button type="button" class="btn-luxury btn-outline-gold" onclick="window.print()" style="padding: 10px 20px;" data-i18n="invPrintBtn">
+            🖨 列印 / 珍藏邀請函 (PDF)
+          </button>
+          <button type="button" class="btn-luxury btn-primary-gold" onclick="closeInvitationModal()" style="padding: 10px 26px;" data-i18n="invCloseBtn">
+            欣然收下邀請函
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- ================= 互動彈窗 1：品項詳細資訊彈窗 ================= -->
   <div class="modal-overlay" id="productModal" onclick="if(event.target===this) closeProductModal()">
     <div class="modal-container">
@@ -657,7 +737,7 @@
       </div>
 
       <!-- 分頁頁籤（菜單品項 CRUD / 空間設計 CRUD / 貴賓預約名冊 CRUD / 尊榮茶包訂單 CRUD） -->
-      <div class="admin-nav-tabs">
+      <div class="admin-nav-tabs" style="flex-wrap: wrap;">
         <button class="admin-tab active" data-tab="menu" onclick="switchAdminTab('menu')">
           ☕ 菜單品項管理 (CRUD)
         </button>

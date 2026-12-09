@@ -210,7 +210,7 @@ const DEFAULT_COFFEE_DATA = {
       roast: "建議搭配：巴拿馬紅標藝伎",
       notes: ["焦化麥香", "大溪地花果香草", "香緹輕奶油", "布列塔尼焦糖"],
       desc: "堅持點單後方行組裝，維持酥皮極致薄脆。72折反轉酥皮散發濃郁伊思尼奶油焦香，夾入密布大溪地香草黑籽的絲滑卡士達醬，脆爽與綿密在口中迸發出完美的和諧交響樂。",
-      image: "https://images.unsplash.com/photo-1509440159596-0249088772ff?auto=format&fit=crop&w=800&q=80"
+      image: "https://live.staticflickr.com/1419/1489827325_d32b2a1772_b.jpg"
     },
     {
       id: "item-7",
@@ -240,7 +240,7 @@ const DEFAULT_COFFEE_DATA = {
       roast: "建議搭配：葉門摩卡馬塔里",
       notes: ["黑皮諾紅酒果酸", "無花果顆粒甜感", "西西里杏仁餡", "黃金奶油塔殼"],
       desc: "嚴選成熟地中海黑無花果，於勃根地黑皮諾紅酒中加入丁香、八角與橙皮慢火煨煮。搭配香脆西西里杏仁奶油沙布列塔殼，果香甜郁微醺，與深色調咖啡形成絕妙的風味共鳴。",
-      image: "https://images.unsplash.com/photo-1519869325930-281384150729?auto=format&fit=crop&w=800&q=80"
+      image: "https://live.staticflickr.com/4498/36567236403_e0942c1878_n.jpg"
     },
     
     // 特別季節限定商品 (Seasonal Limited Edition)
@@ -423,6 +423,7 @@ const StorageManager = {
         if (!parsed.teaProducts) parsed.teaProducts = DEFAULT_COFFEE_DATA.teaProducts;
         if (!parsed.orders) parsed.orders = DEFAULT_COFFEE_DATA.orders;
         if (!parsed.interiorSpaces) parsed.interiorSpaces = DEFAULT_COFFEE_DATA.interiorSpaces;
+        if (parsed.christmasProducts) delete parsed.christmasProducts;
 
         // 若舊版暫存為初始 unsplash 圖片，自動同步更新為指定的新連結
         let changed = false;
@@ -436,6 +437,18 @@ const StorageManager = {
             changed = true;
           }
         });
+        if (parsed.menuItems) {
+          parsed.menuItems.forEach(item => {
+            if (item.id === "item-6" && item.image && item.image.includes("unsplash.com/photo-1509440159596")) {
+              item.image = "https://live.staticflickr.com/1419/1489827325_d32b2a1772_b.jpg";
+              changed = true;
+            }
+            if (item.id === "item-8" && item.image && item.image.includes("unsplash.com/photo-1519869325930")) {
+              item.image = "https://live.staticflickr.com/4498/36567236403_e0942c1878_n.jpg";
+              changed = true;
+            }
+          });
+        }
         if (changed) {
           localStorage.setItem(this.STORAGE_KEY, JSON.stringify(parsed));
         }

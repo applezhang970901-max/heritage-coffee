@@ -29,7 +29,8 @@ document.addEventListener("DOMContentLoaded", () => {
   setupCartDrawerEvents();
   setupCheckoutEvents();
 
-  // 初始化可視化日曆與一鍵回頂部按鈕
+  // 初始化開站 12 秒聖誕雪花特效、可視化日曆與一鍵回頂部按鈕
+  initOpeningSnowfall();
   initReservationCalendar();
   initBackToTopBtn();
 
@@ -317,7 +318,18 @@ document.addEventListener("DOMContentLoaded", () => {
       }
 
       const saved = StorageManager.addReservation(newRes);
-      showToast(`❖ 預約已送出！單號：${saved.id}，典藏管家將於2小時內與您專線聯繫確認。`);
+      const salonSelect = document.getElementById("resSalon");
+      const timeSelect = document.getElementById("resTime");
+      const salonLabel = salonSelect && salonSelect.selectedIndex >= 0 ? salonSelect.options[salonSelect.selectedIndex].text : saved.salon;
+      const timeLabel = timeSelect && timeSelect.selectedIndex >= 0 ? timeSelect.options[timeSelect.selectedIndex].text : saved.time;
+
+      openInvitationModal({
+        ...saved,
+        displaySalon: salonLabel,
+        displayTime: timeLabel
+      });
+
+      showToast(`❖ 預約已送出！單號：${saved.id}，已為您呈獻尊榮沙龍邀請函。`);
       reservationForm.reset();
       initReservationCalendar();
     });
@@ -338,6 +350,104 @@ document.addEventListener("DOMContentLoaded", () => {
     }
   });
 });
+
+// ================= 開站 12 秒聖誕雪花飄落特效 =================
+function initOpeningSnowfall() {
+  const canvas = document.getElementById("openingSnowCanvas");
+  if (!canvas) return;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return;
+
+  const resize = () => {
+    canvas.width = window.innerWidth;
+    canvas.height = window.innerHeight;
+  };
+  resize();
+  window.addEventListener("resize", resize);
+
+  // 建立 85 顆不同景深與大小之雪花（象牙雪白為主、點綴少量淡香檳金）
+  const flakes = Array.from({ length: 85 }, () => {
+    const size = 1.4 + Math.random() * 3.4;
+    return {
+      x: Math.random() * canvas.width,
+      y: -Math.random() * canvas.height * 0.9,
+      r: size,
+      speedY: 0.7 + (size * 0.36) + Math.random() * 0.6,
+      swayAmp: 0.35 + Math.random() * 0.85,
+      swayFreq: 0.8 + Math.random() * 1.4,
+      phase: Math.random() * Math.PI * 2,
+      alpha: 0.4 + Math.random() * 0.5,
+      isGold: Math.random() > 0.82
+    };
+  });
+
+  const TOTAL_MS = 12500; // 約 12.5 秒完整結束（介於 10-15 秒）
+  const FADE_START_MS = 10000; // 第 10 秒開始優雅淡出
+  let startTime = null;
+  let lastTime = null;
+  let fadeTriggered = false;
+  let rafId = null;
+
+  const drawFlake = (f) => {
+    ctx.beginPath();
+    ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2);
+    const grad = ctx.createRadialGradient(f.x, f.y, 0, f.x, f.y, f.r * 1.8);
+    if (f.isGold) {
+      grad.addColorStop(0, `rgba(235, 208, 145, ${f.alpha})`);
+      grad.addColorStop(1, "rgba(235, 208, 145, 0)");
+    } else {
+      grad.addColorStop(0, `rgba(255, 253, 249, ${f.alpha})`);
+      grad.addColorStop(1, "rgba(247, 243, 235, 0)");
+    }
+    ctx.fillStyle = grad;
+    ctx.fill();
+  };
+
+  const animate = (ts) => {
+    if (startTime === null) {
+      startTime = ts;
+      lastTime = ts;
+    }
+    const elapsed = ts - startTime;
+    const dt = Math.min(0.05, (ts - lastTime) / 1000);
+    lastTime = ts;
+
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+    flakes.forEach((f) => {
+      f.y += f.speedY * dt * 60;
+      f.phase += f.swayFreq * dt;
+      f.x += Math.sin(f.phase) * f.swayAmp * dt * 35;
+
+      // 第 9.5 秒前若落到底部則回到頂端繼續飄落；之後自然落出畫面不再生新雪花
+      if (f.y > canvas.height + 12) {
+        if (elapsed < 9500) {
+          f.y = -10;
+          f.x = Math.random() * canvas.width;
+        }
+      }
+      if (f.x < -10) f.x = canvas.width + 10;
+      if (f.x > canvas.width + 10) f.x = -10;
+
+      drawFlake(f);
+    });
+
+    if (elapsed >= FADE_START_MS && !fadeTriggered) {
+      fadeTriggered = true;
+      canvas.classList.add("fade-out");
+    }
+
+    if (elapsed < TOTAL_MS) {
+      rafId = requestAnimationFrame(animate);
+    } else {
+      cancelAnimationFrame(rafId);
+      window.removeEventListener("resize", resize);
+      canvas.style.display = "none";
+    }
+  };
+
+  rafId = requestAnimationFrame(animate);
+}
 
 // ================= 多國語言切換控制 =================
 function initLanguageSwitcher() {
@@ -540,39 +650,41 @@ window.selectCalendarDate = function(dateStr) {
   showToast(`已選定預約日期：${dateStr}`);
 };
 
-// ================= 尊榮茶包線上販賣、規格選擇與購物車邏輯 =================
-// 儲存每款茶當前選定的規格 ID 與購買數量
-const activeTeaSelections = {};
+// ================= 莊園名茶多規格商品渲染與購物車引擎 =================
+const activeProductSelections = {};
 
-function initTeaProducts(data) {
-  const container = document.getElementById("teaGrid");
+function renderSpecProductGrid({ containerId, dataKey, cardClass, defaultBadge, specLabelKey, addBtnKey }) {
+  const container = document.getElementById(containerId);
   if (!container) return;
 
-  const rawTeaProducts = data.teaProducts || DEFAULT_COFFEE_DATA.teaProducts || [];
+  const siteData = StorageManager.loadData();
+  const rawProducts = siteData[dataKey] || DEFAULT_COFFEE_DATA[dataKey] || [];
   const hasI18n = typeof I18nManager !== "undefined";
-  const specLabelText = hasI18n ? I18nManager.t("teaSpecLabel") : "❖ 請選擇典藏禮遇規格";
-  const addCartText = hasI18n ? I18nManager.t("teaAddToCart") : "加入典藏購物袋";
+  const specLabelText = hasI18n ? I18nManager.t(specLabelKey) : "❖ 請選擇典藏禮遇規格";
+  const addCartText = hasI18n ? I18nManager.t(addBtnKey) : "加入典藏購物袋";
 
-  container.innerHTML = rawTeaProducts.map(rawTea => {
-    const tea = hasI18n ? I18nManager.translateItem("teaProducts", rawTea) : rawTea;
+  const defaultProdMap = {};
+  (DEFAULT_COFFEE_DATA[dataKey] || []).forEach(d => { defaultProdMap[d.id] = d; });
 
-    // 預設選中第一個規格
-    if (!activeTeaSelections[tea.id]) {
-      activeTeaSelections[tea.id] = {
-        specId: tea.specs[0].id,
+  container.innerHTML = rawProducts.map(rawProd => {
+    const prod = hasI18n ? I18nManager.translateItem(dataKey, rawProd, defaultProdMap[rawProd.id]) : rawProd;
+
+    if (!activeProductSelections[prod.id]) {
+      activeProductSelections[prod.id] = {
+        specId: prod.specs[0].id,
         qty: 1
       };
     }
 
-    const currentSelection = activeTeaSelections[tea.id];
-    const currentSpec = tea.specs.find(s => s.id === currentSelection.specId) || tea.specs[0];
+    const currentSelection = activeProductSelections[prod.id];
+    const currentSpec = prod.specs.find(s => s.id === currentSelection.specId) || prod.specs[0];
 
-    const notesHtml = (tea.notes || []).map(n => `<span class="menu-card-tag">${n}</span>`).join("");
+    const notesHtml = (prod.notes || []).map(n => `<span class="menu-card-tag">${n}</span>`).join("");
 
-    const specsHtml = tea.specs.map(spec => {
+    const specsHtml = prod.specs.map(spec => {
       const isActive = spec.id === currentSelection.specId ? "active" : "";
       return `
-        <button type="button" class="spec-pill-btn ${isActive}" onclick="selectTeaSpec('${tea.id}', '${spec.id}')">
+        <button type="button" class="spec-pill-btn ${isActive}" onclick="selectProductSpec('${dataKey}', '${prod.id}', '${spec.id}')">
           <div>
             <div>${spec.name}</div>
             <div style="font-size: 0.72rem; color: var(--text-muted);">${spec.desc || ''}</div>
@@ -583,32 +695,32 @@ function initTeaProducts(data) {
     }).join("");
 
     return `
-      <div class="tea-card" id="teaCard_${tea.id}">
+      <div class="${cardClass}" id="prodCard_${prod.id}">
         <div class="tea-card-img-wrap">
-          <img src="${tea.image}" alt="${tea.name}" class="tea-card-img" loading="lazy">
+          <img src="${prod.image}" alt="${prod.name}" class="tea-card-img" loading="lazy">
           <div class="craft-tag-badge" style="background: rgba(18, 13, 9, 0.9); border-color: var(--gold-primary);">
-            ${tea.badge || '莊園名茶'}
+            ${prod.badge || defaultBadge}
           </div>
         </div>
 
         <div class="tea-card-body">
           <div class="tea-card-header">
-            <div class="tea-card-en">${tea.enName || ''}</div>
-            <h3 class="tea-card-title">${tea.name}</h3>
+            <div class="tea-card-en">${prod.enName || ''}</div>
+            <h3 class="tea-card-title">${prod.name}</h3>
           </div>
 
-          <p class="tea-card-desc">${tea.desc}</p>
-          <div class="menu-card-tags" style="margin-bottom: 16px;">${notesHtml}</div>
+          <p class="tea-card-desc">${prod.desc}</p>
+          ${notesHtml ? `<div class="menu-card-tags" style="margin-bottom: 16px;">${notesHtml}</div>` : ''}
 
           <!-- 規格選擇器 -->
           <div class="tea-spec-section">
             <div class="tea-spec-label">
               <span>${specLabelText}</span>
-              <span id="teaCurrentPrice_${tea.id}" style="color: var(--gold-light); font-weight: 700; font-family: var(--font-display-en);">
+              <span id="prodCurrentPrice_${prod.id}" style="color: var(--gold-light); font-weight: 700; font-family: var(--font-display-en);">
                 NT$ ${Number(currentSpec.price).toLocaleString()}
               </span>
             </div>
-            <div class="spec-pills-list" id="teaSpecList_${tea.id}">
+            <div class="spec-pills-list" id="prodSpecList_${prod.id}">
               ${specsHtml}
             </div>
           </div>
@@ -616,11 +728,11 @@ function initTeaProducts(data) {
           <!-- 數量增減與加入購物車按鈕 -->
           <div class="tea-action-bar">
             <div class="qty-stepper">
-              <button type="button" class="qty-btn" onclick="changeTeaCardQty('${tea.id}', -1)">−</button>
-              <span class="qty-val" id="teaQtyVal_${tea.id}">${currentSelection.qty}</span>
-              <button type="button" class="qty-btn" onclick="changeTeaCardQty('${tea.id}', 1)">+</button>
+              <button type="button" class="qty-btn" onclick="changeProductCardQty('${prod.id}', -1)">−</button>
+              <span class="qty-val" id="prodQtyVal_${prod.id}">${currentSelection.qty}</span>
+              <button type="button" class="qty-btn" onclick="changeProductCardQty('${prod.id}', 1)">+</button>
             </div>
-            <button type="button" class="btn-add-cart" onclick="addTeaToCartAction('${tea.id}')">
+            <button type="button" class="btn-add-cart" onclick="addSpecProductToCart('${dataKey}', '${prod.id}')">
               <span>🛍</span>
               <span>${addCartText}</span>
             </button>
@@ -631,71 +743,109 @@ function initTeaProducts(data) {
   }).join("");
 }
 
-// 切換特定茶品的規格
-window.selectTeaSpec = function(teaId, specId) {
-  const data = StorageManager.loadData();
-  const tea = (data.teaProducts || []).find(t => t.id === teaId);
-  if (!tea) return;
+function initTeaProducts() {
+  renderSpecProductGrid({
+    containerId: "teaGrid",
+    dataKey: "teaProducts",
+    cardClass: "tea-card",
+    defaultBadge: "莊園名茶",
+    specLabelKey: "teaSpecLabel",
+    addBtnKey: "teaAddToCart"
+  });
+}
 
-  if (!activeTeaSelections[teaId]) {
-    activeTeaSelections[teaId] = { specId, qty: 1 };
+// 切換特定商品規格
+window.selectProductSpec = function(dataKey, prodId, specId) {
+  const data = StorageManager.loadData();
+  const prod = (data[dataKey] || DEFAULT_COFFEE_DATA[dataKey] || []).find(t => t.id === prodId);
+  if (!prod) return;
+
+  if (!activeProductSelections[prodId]) {
+    activeProductSelections[prodId] = { specId, qty: 1 };
   } else {
-    activeTeaSelections[teaId].specId = specId;
+    activeProductSelections[prodId].specId = specId;
   }
 
-  const spec = tea.specs.find(s => s.id === specId);
+  const spec = prod.specs.find(s => s.id === specId);
   if (!spec) return;
 
-  // 更新價格顯示
-  const priceDisplay = document.getElementById(`teaCurrentPrice_${teaId}`);
+  const priceDisplay = document.getElementById(`prodCurrentPrice_${prodId}`);
   if (priceDisplay) {
     priceDisplay.textContent = `NT$ ${Number(spec.price).toLocaleString()}`;
   }
 
-  // 更新按鈕 active 樣式
-  const specList = document.getElementById(`teaSpecList_${teaId}`);
+  const specList = document.getElementById(`prodSpecList_${prodId}`);
   if (specList) {
     const buttons = specList.querySelectorAll(".spec-pill-btn");
     buttons.forEach((btn, idx) => {
-      if (tea.specs[idx].id === specId) {
-        btn.classList.add("active");
-      } else {
-        btn.classList.remove("active");
-      }
+      btn.classList.toggle("active", prod.specs[idx].id === specId);
     });
   }
 };
 
-// 增減特定茶品的選購數量
-window.changeTeaCardQty = function(teaId, delta) {
-  if (!activeTeaSelections[teaId]) {
-    activeTeaSelections[teaId] = { specId: "spec-1-1", qty: 1 };
+// 增減特定商品選購數量
+window.changeProductCardQty = function(prodId, delta) {
+  if (!activeProductSelections[prodId]) {
+    activeProductSelections[prodId] = { specId: "", qty: 1 };
   }
-  let currentQty = activeTeaSelections[teaId].qty + delta;
+  let currentQty = activeProductSelections[prodId].qty + delta;
   if (currentQty < 1) currentQty = 1;
   if (currentQty > 99) currentQty = 99;
-  activeTeaSelections[teaId].qty = currentQty;
+  activeProductSelections[prodId].qty = currentQty;
 
-  const qtyDisplay = document.getElementById(`teaQtyVal_${teaId}`);
+  const qtyDisplay = document.getElementById(`prodQtyVal_${prodId}`);
   if (qtyDisplay) {
     qtyDisplay.textContent = currentQty;
   }
 };
 
-// 點擊「加入典藏購物袋」
-window.addTeaToCartAction = function(teaId) {
+// 點擊加入典藏購物袋
+window.addSpecProductToCart = function(dataKey, prodId) {
   const data = StorageManager.loadData();
-  const rawTea = (data.teaProducts || []).find(t => t.id === teaId);
-  if (!rawTea) return;
+  const rawProd = (data[dataKey] || DEFAULT_COFFEE_DATA[dataKey] || []).find(t => t.id === prodId);
+  if (!rawProd) return;
 
-  const tea = typeof I18nManager !== "undefined" ? I18nManager.translateItem("teaProducts", rawTea) : rawTea;
-  const selection = activeTeaSelections[teaId] || { specId: tea.specs[0].id, qty: 1 };
-  const spec = tea.specs.find(s => s.id === selection.specId) || tea.specs[0];
+  const defaultProd = (DEFAULT_COFFEE_DATA[dataKey] || []).find(d => d.id === rawProd.id);
+  const prod = typeof I18nManager !== "undefined" ? I18nManager.translateItem(dataKey, rawProd, defaultProd) : rawProd;
+  const selection = activeProductSelections[prodId] || { specId: prod.specs[0].id, qty: 1 };
+  const spec = prod.specs.find(s => s.id === selection.specId) || prod.specs[0];
   const qty = selection.qty || 1;
 
-  StorageManager.addToCart(tea, spec, qty);
-  showToast(`❖ ${tea.name} (${spec.name}) × ${qty}`);
+  StorageManager.addToCart(prod, spec, qty);
+  showToast(`❖ ${prod.name} (${spec.name}) × ${qty}`);
   openCartDrawer();
+};
+
+// ================= 預約成功儀式感邀請函彈窗 =================
+window.openInvitationModal = function(res) {
+  const modal = document.getElementById("invitationModal");
+  if (!modal || !res) return;
+
+  const hasI18n = typeof I18nManager !== "undefined";
+  const guestsUnit = hasI18n ? I18nManager.t("invGuestsUnit") : " 位貴賓";
+  const notesFallback = hasI18n ? I18nManager.t("invNotesNone") : "將由首席侍豆師現場依您的心境客製推薦";
+
+  const setElText = (id, val) => {
+    const el = document.getElementById(id);
+    if (el) el.textContent = val;
+  };
+
+  setElText("invGuestTitleName", res.name);
+  setElText("invDetailId", res.id);
+  setElText("invDetailName", res.name);
+  setElText("invDetailSalon", res.displaySalon || res.salon);
+  setElText("invDetailGuests", `${res.guests}${guestsUnit}`);
+  setElText("invDetailDate", res.date);
+  setElText("invDetailTime", res.displayTime || res.time);
+  setElText("invDetailPhone", res.phone);
+  setElText("invDetailNotes", res.notes ? res.notes : notesFallback);
+
+  modal.classList.add("active");
+};
+
+window.closeInvitationModal = function() {
+  const modal = document.getElementById("invitationModal");
+  if (modal) modal.classList.remove("active");
 };
 
 // 更新導航列購物袋數量徽章
